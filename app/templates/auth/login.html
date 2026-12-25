@@ -1,0 +1,37 @@
+{% extends 'auth/base_auth.html' %}
+
+{% block formulario %}
+        <!-- Formulario -->
+        <form class="login-form" method="post" action="{{ url_for('autenticar.login') }}" novalidate>
+            <h1>¡Bienvenido de nuevo!</h1>
+
+            {% for categoria, mensaje in get_flashed_messages(with_categories=true) %}
+            <p class="login-aviso" role="status" data-flash="{{ categoria }}">{{ mensaje }}</p>
+            {% endfor %}
+            {% if error %}
+            <p class="login-error" role="alert">{{ error }}</p>
+            {% endif %}
+
+            <label class="field">
+                <span class="field-label">Correo electrónico</span>
+                <input type="email" name="correo" id="correo" value="{{ correo }}" autocomplete="username" placeholder="tu@empresa.com" required>
+            </label>
+
+            <label class="field">
+                <span class="field-label">Contraseña</span>
+                <span class="field-password">
+                    <input type="password" name="contrasena" id="contrasena" autocomplete="current-password" placeholder="••••••••" required>
+                    <button type="button" class="toggle-password" id="toggle-password" aria-label="Mostrar contraseña" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </span>
+            </label>
+
+            <a href="{{ url_for('autenticar.recuperar') }}" class="forgot">¿Olvidaste tu contraseña?</a>
+
+            <button type="submit" class="btn btn-primary login-submit">
+                Ingresar
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+        </form>
+{% endblock %}

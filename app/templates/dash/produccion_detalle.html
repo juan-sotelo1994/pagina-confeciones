@@ -1,0 +1,114 @@
+{% extends 'dash/base_dash.html' %}
+
+{% block title %}{{ op.numero }}{% endblock %}
+{% block page_title %}Taller › Producción › {{ op.numero }}{% endblock %}
+
+{% macro mover(hacia, texto, icono, clase='') %}
+<form method="post" action="{{ url_for('dashboard.produccion_mover', op_id=op.id) }}">
+    <input type="hidden" name="desde" value="{{ op.etapa }}">
+    <input type="hidden" name="hacia" value="{{ hacia }}">
+    <input type="hidden" name="volver" value="detalle">
+    <button type="submit" class="tool-btn {{ clase }}"><i class="fa-solid {{ icono }}"></i> {{ texto }}</button>
+</form>
+{% endmacro %}
+
+{% block content %}
+
+<div class="toolbar">
+    <a class="tool-btn" href="{{ url_for('dashboard.produccion_view') }}"><i class="fa-solid fa-arrow-left"></i> Tablero</a>
+    {% if op.abierta and puede_editar %}
+    {% if op.anterior %}{{ mover(op.anterior, 'Devolver a ' ~ (nombres_etapa[op.anterior] | lower), 'fa-rotate-left') }}{% endif %}
+    {% if op.siguiente == 'terminada' %}{{ mover('terminada', 'Entrar a inventario' if op.destino == 'inventario' else 'Marcar como entregada', 'fa-check', 'btn-save') }}
+    {% else %}{{ mover(op.siguiente, 'Pasar a ' ~ (nombres_etapa[op.siguiente] | lower), 'fa-arrow-right', 'btn-save') }}{% endif %}
+    {% endif %}
+    {% if op.orden_id and puede('ventas') %}
+    <a class="tool-btn" href="{{ url_for('dashboard.orden_detalle', orden_id=op.orden_id) }}"><i class="fa-solid fa-cart-shopping"></i> Orden {{ op.orden_numero }}</a>
+    {% endif %}
+    {% if op.abierta and puede_anular and not op.orden_id %}
+    <button type="button" class="tool-btn btn-danger" data-open-dialog="dialogo-anular"><i class="fa-solid fa-ban"></i> Anular</button>
+    {% endif %}
+</div>
+
+{% if op.etapa != 'anulada' %}
+{% set claves = etapas | map(attribute=0) | list %}
+{% set actual = claves.index(op.etapa) if op.abierta else claves | length %}
+<ol class="ruta" aria-label="Etapas">
+    {% for clave, nombre, icono in etapas %}
+    <li class="{{ 'hecha' if loop.index0 < actual else ('actual' if loop.index0 == actual) }}" {% if loop.index0 == actual %}aria-current="step"{% endif %}>
+        <i class="fa-solid {{ 'fa-check' if loop.index0 < actual else icono }}"></i><span>{{ nombre }}</span></li>
+    {% endfor %}
+</ol>
+{% endif %}
+
+<div class="cot-detalle">
+    <div class="cot-lado">
+        <section class="card">
+            <div class="card-head">
+                <h2>{{ op.numero }}</h2>
+                <span class="tag {{ 'tag-danger' if op.etapa == 'anulada' or op.atrasada else ('tag-part' if op.abierta else 'tag-full') }}">{{ op.etapa_nombre }}{{ ' · atrasada' if op.atrasada }}</span>
+            </div>
+            <dl class="info-list cot-info">
+                <dt>Prenda</dt><dd><strong>{{ op.nombre }}</strong>{% if op.codigo %}<div class="sub mono">{{ op.codigo }}</div>{% endif %}</dd>
+                <dt>Cantidad</dt><dd>{{ '%g' | format(op.cantidad) }} {{ op.unidad | lower }}</dd>
+                <dt>Destino</dt><dd>{{ destinos[op.destino] }}{% if op.cliente %}<div class="sub">{{ op.cliente }}</div>{% endif %}</dd>
+                {% if op.detalle %}<dt>Detalles</dt><dd class="con-saltos">{{ op.detalle }}</dd>{% endif %}
+                <dt>Creada</dt><dd>{{ op.creado }}</dd>
+            </dl>
+        </section>
+        <section class="card">
+            <div class="card-head"><h2>Historial</h2></div>
+            <ul class="cot-historial">
+                {% for h in op.historial | reverse %}
+                <li><strong>{{ h.accion }}</strong><span class="sub">{{ h.fecha }} · {{ h.usuario }}</span></li>
+                {% endfor %}
+            </ul>
+        </section>
+    </div>
+
+    <section class="card">
+        <div class="card-head"><h2><i class="fa-solid fa-clipboard-list"></i> Datos del taller</h2></div>
+        {% if errores.general %}<div class="flash flash-error">{{ errores.general }}</div>{% endif %}
+        <form method="post">
+            <fieldset class="card-body form-grid sin-borde" {% if not (op.abierta and puede_editar) %}disabled{% endif %}>
+                <label class="form-field {{ 'invalid' if errores.entrega }}">
+                    <span>Fecha de entrega</span>
+                    <input type="date" name="entrega" value="{{ op.entrega }}">
+                    {% if errores.entrega %}<small>{{ errores.entrega }}</small>{% endif %}
+                </label>
+                <label class="form-field">
+                    <span>Responsable</span>
+                    <input type="text" name="responsable" value="{{ op.responsable }}" maxlength="80">
+                </label>
+                <label class="form-field span-2">
+                    <span>Notas</span>
+                    <textarea name="notas" rows="4" maxlength="1000">{{ op.notas }}</textarea>
+                </label>
+            </fieldset>
+            {% if op.abierta and puede_editar %}
+            <footer class="card-foot"><button type="submit" class="tool-btn btn-save"><i class="fa-solid fa-floppy-disk"></i> Guardar</button></footer>
+            {% endif %}
+        </form>
+    </section>
+</div>
+
+{% if op.abierta and puede_anular and not op.orden_id %}
+<dialog class="dialog dialog-sm" id="dialogo-anular" aria-labelledby="anular-titulo">
+    <form method="post" action="{{ url_for('dashboard.produccion_anular', op_id=op.id) }}">
+        <header class="dialog-head">
+            <h2 id="anular-titulo"><i class="fa-solid fa-ban"></i> Anular {{ op.numero }}</h2>
+            <button type="button" class="icon-btn" data-close-dialog aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </header>
+        <div class="dialog-body">
+            <p>La orden sale del tablero y no suma nada al inventario.</p>
+            <label class="form-field"><span>Motivo <small class="hint">(opcional)</small></span><input type="text" name="motivo" maxlength="200"></label>
+        </div>
+        <footer class="card-foot">
+            <button type="button" class="tool-btn" data-close-dialog>Cancelar</button>
+            <button type="submit" class="tool-btn btn-danger"><i class="fa-solid fa-ban"></i> Anular orden</button>
+        </footer>
+    </form>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block status %}<span><i class="fa-solid fa-scissors"></i> {{ op.numero }} · creada por {{ op.creado_por }}</span>{% endblock %}

@@ -1,0 +1,174 @@
+{% extends 'dash/base_dash.html' %}
+
+{% block title %}Producción{% endblock %}
+{% block page_title %}Taller › Producción{% endblock %}
+
+{% macro mover(p, hacia, texto, icono, clase='') %}
+<form method="post" action="{{ url_for('dashboard.produccion_mover', op_id=p.id) }}">
+    <input type="hidden" name="desde" value="{{ p.etapa }}">
+    <input type="hidden" name="hacia" value="{{ hacia }}">
+    <button type="submit" class="mini-btn {{ clase }}" title="{{ texto }}" aria-label="{{ p.numero }}: {{ texto }}"><i class="fa-solid {{ icono }}"></i>{% if clase %}<span>{{ texto }}</span>{% endif %}</button>
+</form>
+{% endmacro %}
+
+{% block content %}
+
+<div class="toolbar">
+    {% if puede_crear %}
+    <button type="button" class="tool-btn btn-save" data-open-dialog="dialogo-produccion"><i class="fa-solid fa-plus"></i> Nueva orden de producción</button>
+    {% endif %}
+    <nav class="filter-tabs" aria-label="Vista">
+        <a href="{{ url_for('dashboard.produccion_view') }}" class="{{ 'active' if ver == 'tablero' }}">Tablero</a>
+        <a href="{{ url_for('dashboard.produccion_view', ver='historial') }}" class="{{ 'active' if ver == 'historial' }}">Terminadas y anuladas</a>
+    </nav>
+    {% if ver == 'historial' %}
+    <label class="search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="search" id="table-search" placeholder="Buscar por número, prenda o cliente" aria-label="Buscar órdenes de producción">
+    </label>
+    {% endif %}
+</div>
+
+{% if ver == 'tablero' %}
+{% if resumen.atrasadas %}
+<div class="flash flash-error"><i class="fa-solid fa-triangle-exclamation"></i>
+    Pasaron su fecha de entrega: {{ resumen.atrasadas | map(attribute='numero') | join(', ') }}.</div>
+{% endif %}
+<div class="tablero">
+    {% for clave, nombre, icono in etapas %}
+    <section class="tablero-col" aria-label="{{ nombre }}">
+        <header><i class="fa-solid {{ icono }}"></i> <h2>{{ nombre }}</h2> <span class="pill">{{ resumen.por_etapa[clave] }}</span></header>
+        {% for p in abiertas if p.etapa == clave %}
+        <article class="op {{ 'op-atrasada' if p.atrasada else ('op-proxima' if p.proxima) }}">
+            <a class="op-numero link" href="{{ url_for('dashboard.produccion_detalle', op_id=p.id) }}">{{ p.numero }}</a>
+            <p class="op-nombre"><strong>{{ '%g' | format(p.cantidad) }} ×</strong> {{ p.nombre }}</p>
+            <p class="sub"><i class="fa-solid {{ 'fa-user' if p.destino == 'pedido' else 'fa-boxes-stacked' }}"></i> {{ p.cliente if p.destino == 'pedido' else 'Para existencias' }}</p>
+            {% if p.responsable %}<p class="sub"><i class="fa-solid fa-user-gear"></i> {{ p.responsable }}</p>{% endif %}
+            <p class="sub op-entrega"><i class="fa-solid fa-calendar-day"></i> {% if p.entrega %}{{ 'Debía entregarse el' if p.atrasada else 'Entrega' }} {{ p.entrega }}{% else %}Sin fecha de entrega{% endif %}</p>
+            {% if puede_editar %}
+            <footer>
+                {% if p.anterior %}{{ mover(p, p.anterior, 'Devolver a ' ~ nombres_etapa[p.anterior], 'fa-arrow-left') }}{% endif %}
+                {% if p.siguiente == 'terminada' %}{{ mover(p, 'terminada', 'Entrar a inventario' if p.destino == 'inventario' else 'Entregada', 'fa-check', 'ok') }}
+                {% else %}{{ mover(p, p.siguiente, 'Pasar a ' ~ (nombres_etapa[p.siguiente] | lower), 'fa-arrow-right', 'avanza') }}{% endif %}
+            </footer>
+            {% endif %}
+        </article>
+        {% else %}
+        <p class="tablero-vacio">Nada en esta etapa</p>
+        {% endfor %}
+    </section>
+    {% endfor %}
+</div>
+<p class="note"><i class="fa-solid fa-circle-info"></i>
+    Los productos «Por encargo» llegan aquí solos cuando se aprueba su cotización. Lo que se fabrica para existencias suma al inventario al terminar.</p>
+
+{% else %}
+<div class="table-wrap">
+    <table class="data-table" id="data-table">
+        <thead><tr>
+            <th data-sort="text">Orden</th><th data-sort="text">Prenda</th><th data-sort="number" class="num">Cantidad</th>
+            <th data-sort="text">Destino</th><th data-sort="text">Terminada</th><th data-sort="text">Estado</th>
+        </tr></thead>
+        <tbody>
+            {% for p in cerradas %}
+            <tr>
+                <td class="mono"><a class="link" href="{{ url_for('dashboard.produccion_detalle', op_id=p.id) }}">{{ p.numero }}</a></td>
+                <td><strong>{{ p.nombre }}</strong></td>
+                <td class="num" data-value="{{ p.cantidad }}">{{ '%g' | format(p.cantidad) }}</td>
+                <td>{{ p.cliente if p.destino == 'pedido' else 'Existencias' }}</td>
+                <td class="mono">{{ p.terminada or '—' }}</td>
+                <td><span class="tag {{ 'tag-danger' if p.etapa == 'anulada' else 'tag-full' }}">{{ p.etapa_nombre }}</span></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <p class="empty" id="table-empty" {% if cerradas %}hidden{% endif %}>{% if cerradas %}No hay resultados para esa búsqueda.{% else %}Aún no hay órdenes terminadas ni anuladas.{% endif %}</p>
+</div>
+{% endif %}
+
+{% if puede_crear %}
+{% set destino = formulario.destino or 'inventario' %}
+<dialog class="dialog dialog-wide" id="dialogo-produccion" {% if errores %}data-open-on-load{% endif %} aria-labelledby="dialogo-produccion-titulo">
+    <form method="post" action="{{ url_for('dashboard.produccion_nueva') }}" novalidate id="form-produccion">
+        <header class="dialog-head">
+            <h2 id="dialogo-produccion-titulo"><i class="fa-solid fa-scissors"></i> Nueva orden de producción</h2>
+            <button type="button" class="icon-btn" data-close-dialog aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </header>
+        <div class="dialog-body form-grid">
+            <fieldset class="opciones span-2">
+                <legend>¿Para qué se fabrica?</legend>
+                <label class="opcion"><input type="radio" name="destino" value="inventario" {% if destino != 'pedido' %}checked{% endif %}>
+                    <span><i class="fa-solid fa-boxes-stacked"></i> <strong>Existencias</strong><small>Suma al inventario al terminar</small></span></label>
+                <label class="opcion"><input type="radio" name="destino" value="pedido" {% if destino == 'pedido' %}checked{% endif %}>
+                    <span><i class="fa-solid fa-user"></i> <strong>Pedido</strong><small>Prenda a la medida o fuera de catálogo</small></span></label>
+            </fieldset>
+            <label class="form-field span-2 {{ 'invalid' if errores.ref_id }}" data-solo-destino="inventario">
+                <span>Producto</span>
+                <select name="ref_id">
+                    <option value="">Selecciona el producto, talla y color</option>
+                    {% for x in productos_lista %}<option value="{{ x.id }}" {% if formulario.ref_id == x.id %}selected{% endif %}>{{ x.codigo }} · {{ x.nombre }}</option>{% endfor %}
+                </select>
+                {% if errores.ref_id %}<small>{{ errores.ref_id }}</small>{% endif %}
+            </label>
+            <label class="form-field {{ 'invalid' if errores.nombre }}" data-solo-destino="pedido">
+                <span>Qué se fabrica</span>
+                <input type="text" name="nombre" value="{{ formulario.nombre }}" maxlength="160" placeholder="Vestido a la medida">
+                {% if errores.nombre %}<small>{{ errores.nombre }}</small>{% endif %}
+            </label>
+            <label class="form-field {{ 'invalid' if errores.cliente }}" data-solo-destino="pedido">
+                <span>Cliente</span>
+                <input type="text" name="cliente" value="{{ formulario.cliente }}" maxlength="120" list="lista-clientes" autocomplete="off">
+                <datalist id="lista-clientes">{% for c in clientes_lista %}<option value="{{ c.nombre }}">{% endfor %}</datalist>
+                {% if errores.cliente %}<small>{{ errores.cliente }}</small>{% endif %}
+            </label>
+            <label class="form-field span-2" data-solo-destino="pedido">
+                <span>Medidas y detalles <small class="hint">(opcional)</small></span>
+                <textarea name="detalle" rows="3" maxlength="1000">{{ formulario.detalle }}</textarea>
+            </label>
+            <label class="form-field {{ 'invalid' if errores.cantidad }}">
+                <span>Cantidad</span>
+                <input type="number" name="cantidad" min="1" step="1" value="{{ formulario.cantidad }}">
+                {% if errores.cantidad %}<small>{{ errores.cantidad }}</small>{% endif %}
+            </label>
+            <label class="form-field {{ 'invalid' if errores.entrega }}">
+                <span>Fecha de entrega <small class="hint">(opcional)</small></span>
+                <input type="date" name="entrega" value="{{ formulario.entrega }}">
+                {% if errores.entrega %}<small>{{ errores.entrega }}</small>{% endif %}
+            </label>
+            <label class="form-field">
+                <span>Responsable <small class="hint">(opcional)</small></span>
+                <input type="text" name="responsable" value="{{ formulario.responsable }}" maxlength="80">
+            </label>
+            <label class="form-field">
+                <span>Notas para el taller <small class="hint">(opcional)</small></span>
+                <input type="text" name="notas" value="{{ formulario.notas }}" maxlength="1000">
+            </label>
+        </div>
+        <footer class="card-foot">
+            <button type="button" class="tool-btn" data-close-dialog>Cancelar</button>
+            <button type="submit" class="tool-btn btn-save"><i class="fa-solid fa-plus"></i> Crear orden</button>
+        </footer>
+    </form>
+</dialog>
+{% endif %}
+
+{% endblock %}
+
+{% block status %}
+<span><i class="fa-solid fa-scissors"></i> {{ resumen.abiertas }} órdenes en el taller · {{ '%g' | format(resumen.unidades) }} unidades</span>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Muestra solo los campos del destino elegido
+    (() => {
+        const form = document.getElementById('form-produccion');
+        if (!form) return;
+        const aplicar = () => form.querySelectorAll('[data-solo-destino]').forEach((n) => {
+            n.hidden = n.dataset.soloDestino !== form.elements.destino.value;
+        });
+        form.addEventListener('change', aplicar);
+        aplicar();
+    })();
+</script>
+{% endblock %}

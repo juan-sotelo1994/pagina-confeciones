@@ -1,0 +1,43 @@
+{% extends 'web/base_web.html' %}
+{% import 'web/_prenda.html' as prenda %}
+
+{% block title %}{{ p.nombre }} | {{ empresa.nombre }}{% endblock %}
+{% block description %}{{ (p.descripcion or p.nombre) | truncate(150) }}{% endblock %}
+
+{% macro opciones(nombre, etiqueta, valores) %}
+<fieldset class="opciones-prenda">
+    <legend>{{ etiqueta }}</legend>
+    {% for v in valores %}<label><input type="radio" name="{{ nombre }}" value="{{ v }}"><span>{{ v }}</span></label>{% endfor %}
+</fieldset>
+{% endmacro %}
+
+{% block content %}
+<section class="section pagina">
+    <div class="container">
+        <a class="enlace" href="{{ url_for('web.catalogo') }}">← Catálogo</a>
+        <div class="detalle">
+            <div class="detalle-fotos">
+                {{ prenda.foto(p, 'principal') }}
+                {% if p.fotos | length > 1 %}
+                <div class="miniaturas">
+                    {% for f in p.fotos %}<button type="button" data-foto="{{ url_for('web.foto', nombre=f) }}" aria-label="Ver foto {{ loop.index }}"><img src="{{ url_for('web.foto', nombre=f) }}" alt=""></button>{% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            <form id="pedido" data-whatsapp="{{ whatsapp() }}" data-prenda="{{ p.nombre }} ({{ p.codigo }})" data-por-encargo="{{ 1 if p.por_encargo else 0 }}"
+                  data-variantes='{{ p.variantes | tojson | forceescape }}'>
+                <h1>{{ p.nombre }}</h1>
+                <p class="detalle-precio">{{ prenda.precio(p) }}{% if p.precio is not none %} <small>IVA incluido</small>{% endif %}</p>
+                {% if p.descripcion %}<p class="detalle-texto">{{ p.descripcion }}</p>{% endif %}
+                {% if p.tela %}<p><strong>Tela:</strong> {{ p.tela }}</p>{% endif %}
+                {% if p.tallas %}{{ opciones('talla', 'Talla', p.tallas) }}{% endif %}
+                {% if p.colores %}{{ opciones('color', 'Color', p.colores) }}{% endif %}
+                <p class="estado" id="estado" role="status">{{ 'La hacemos por encargo.' if p.por_encargo else ('Disponible.' if p.disponible else 'Agotada por ahora. Escríbenos y te decimos cuándo vuelve.') }}</p>
+                {% if empresa.whatsapp %}
+                <a class="btn btn-primary" id="pedir" target="_blank" rel="noopener" href="{{ whatsapp('Hola, me interesa: ' ~ p.nombre ~ ' (' ~ p.codigo ~ ')') }}">Pedir por WhatsApp</a>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+</section>
+{% endblock %}
