@@ -1,0 +1,16 @@
+{# Tarjeta de una prenda del catálogo #}
+{% macro foto(p, clase='') %}
+{% if p.fotos %}<img class="{{ clase }}" src="{{ url_for('web.foto', nombre=p.fotos[0]) }}" alt="{{ p.nombre }}" loading="lazy">
+{% else %}<span class="sin-foto {{ clase }}" aria-hidden="true"><svg viewBox="0 0 120 120"><path d="M42 18 14 34l10 24 12-5v49h48V53l12 5 10-24-28-16c-3 9-9 13-18 13s-15-4-18-13z"/></svg></span>{% endif %}
+{% endmacro %}
+
+{% macro precio(p) %}{% if p.precio is not none %}{{ p.precio | pesos }}{% else %}Precio según el pedido{% endif %}{% endmacro %}
+
+{% macro tarjeta(p) %}
+<a class="prenda" href="{{ url_for('web.producto', producto_id=p.id) }}">
+    <span class="prenda-foto">{{ foto(p) }}</span>
+    <strong>{{ p.nombre }}</strong>
+    <span class="prenda-precio">{{ precio(p) }}</span>
+    <small>{{ 'Por encargo' if p.por_encargo else ('Disponible' if p.disponible else 'Agotada por ahora') }}{% if p.tallas %} · Tallas {{ p.tallas | join(', ') }}{% endif %}</small>
+</a>
+{% endmacro %}

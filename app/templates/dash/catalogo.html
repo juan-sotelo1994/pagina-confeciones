@@ -1,0 +1,289 @@
+{% extends 'dash/base_dash.html' %}
+
+{% block title %}{{ cfg.titulo }}{% endblock %}
+{% block page_title %}{{ cfg.grupo }} › {{ cfg.titulo }}{% endblock %}
+
+{% set es_producto = tipo == 'productos' %}
+{% block content %}
+
+<form method="get" class="toolbar">
+    {% if puede_crear %}
+    <button type="button" class="tool-btn btn-save" data-open-dialog="dialogo-item" data-item-nuevo>
+        <i class="fa-solid fa-plus"></i> Nuevo {{ cfg.singular }}
+    </button>
+    {% endif %}
+    <label class="filtro-empresa {{ 'activo' if filtro_categoria }}">
+        <i class="fa-solid fa-tags"></i>
+        <select name="categoria" onchange="this.form.submit()" aria-label="Filtrar por categoría">
+            <option value="">Todas las categorías</option>
+            {% for c in categorias %}<option {% if filtro_categoria == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select>
+    </label>
+    {% if proveedores_lista %}
+    <label class="filtro-empresa {{ 'activo' if filtro_proveedor }}">
+        <i class="fa-solid fa-truck-field"></i>
+        <select name="proveedor" onchange="this.form.submit()" aria-label="Filtrar por proveedor">
+            <option value="">Todos los proveedores</option>
+            {% for p in proveedores_lista %}<option value="{{ p.id }}" {% if filtro_proveedor == p.id %}selected{% endif %}>{{ p.nombre }}</option>{% endfor %}
+        </select>
+    </label>
+    {% endif %}
+    <label class="search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="search" id="table-search" placeholder="Buscar por código, nombre{{ ', talla o color' if es_producto }}" aria-label="Buscar {{ cfg.titulo | lower }}">
+    </label>
+    {% if es_producto and puede_editar %}
+    <button type="button" class="tool-btn" data-open-dialog="dialogo-entrada" data-entrada="" {% if not total %}disabled title="Primero crea el producto"{% endif %}>
+        <i class="fa-solid fa-dolly"></i> Registrar entrada
+    </button>
+    {% endif %}
+    {% if es_producto %}
+    <a class="tool-btn" href="{{ url_for('dashboard.movimientos_view') }}"><i class="fa-solid fa-right-left"></i> Movimientos</a>
+    {% endif %}
+    {% if puede('cotizaciones', 'crear') %}
+    <a class="tool-btn" href="{{ url_for('dashboard.cotizacion_nueva') }}"><i class="fa-solid fa-file-signature"></i> Nueva cotización</a>
+    {% endif %}
+</form>
+
+{% if stock_bajo %}
+<div class="flash flash-error"><i class="fa-solid fa-triangle-exclamation"></i>
+    {{ stock_bajo | length }} producto{{ 's' if stock_bajo | length > 1 }} con existencias en el mínimo o por debajo:
+    {{ stock_bajo | map(attribute='nombre') | join(', ') }}.</div>
+{% endif %}
+
+<div class="table-wrap">
+    <table class="data-table" id="data-table">
+        <thead>
+            <tr>
+                <th data-sort="text">Código</th>
+                <th data-sort="text">{{ cfg.singular | capitalize }}</th>
+                <th data-sort="text">Categoría</th>
+                <th data-sort="text">{{ 'Unidad' if es_producto else 'Se cobra por' }}</th>
+                {% if es_producto and ver_costo %}<th data-sort="number" class="num">Costo</th>{% endif %}
+                <th data-sort="number" class="num">Precios de venta{% if es_producto and ver_costo %} <small class="muted-text">(margen)</small>{% endif %}</th>
+                <th data-sort="number" class="num">IVA</th>
+                {% if es_producto %}<th data-sort="number">Existencias</th>{% endif %}
+                <th data-sort="text">Estado</th>
+                {% if puede_editar or puede_eliminar %}<th class="center">Acciones</th>{% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for x in lista %}
+            {% set bajo = es_producto and x.stock_minimo and x.stock <= x.stock_minimo %}
+            <tr>
+                <td class="mono">{{ x.codigo }}{% if x.sku %}<div class="sub" title="Referencia propia o del proveedor">{{ x.sku }}</div>{% endif %}</td>
+                <td>
+                    {% if es_producto and x.fotos %}<img class="foto-mini" src="{{ url_for('web.foto', nombre=x.fotos[0]) }}" alt="" loading="lazy">{% endif %}
+                    <strong>{{ x.nombre }}</strong>
+                    {% if x.marca or x.proveedor_id %}<div class="sub">{{ x.marca }}{% if x.marca and x.proveedor_id %} · {% endif %}{% if x.proveedor_id %}<i class="fa-solid fa-truck-field"></i> {{ nombres_proveedor.get(x.proveedor_id, 'Proveedor eliminado') }}{% endif %}</div>{% endif %}
+                    {% if x.descripcion %}<div class="sub texto-corto" title="{{ x.descripcion }}">{{ x.descripcion }}</div>{% endif %}
+                </td>
+                <td>{{ x.categoria }}</td>
+                <td>{{ x.unidad }}</td>
+                {% if es_producto and ver_costo %}
+                <td class="num" data-value="{{ x.costo or 0 }}">{% if x.costo %}{{ x.costo | pesos }}{% else %}<span class="muted-text">—</span>{% endif %}</td>
+                {% endif %}
+                <td class="num" data-value="{{ x.precio }}">
+                    {% for nivel, etiqueta, valor in precios_de(x) %}
+                    <div class="precio-nivel {{ 'principal' if loop.first }}">
+                        <small>{{ etiqueta }}</small> {{ valor | pesos }}
+                        {% if ver_costo and x.costo and valor %}<small class="{{ 'texto-mal' if (valor - x.costo) * 100 / valor < 10 else 'muted-text' }}">{{ '%.0f' | format((valor - x.costo) * 100 / valor) }}%</small>{% endif %}
+                    </div>
+                    {% endfor %}
+                </td>
+                <td class="num" data-value="{{ x.iva }}">{{ x.iva }}%</td>
+                {% if es_producto %}
+                <td data-value="{{ x.stock or 0 }}">
+                    {% if x.modo == por_encargo %}<span class="tag tag-read"><i class="fa-solid fa-scissors"></i> Por encargo</span>
+                    {% else %}<span class="{{ 'tag tag-danger' if bajo else '' }}" {% if bajo %}title="Mínimo: {{ x.stock_minimo }}"{% endif %}><strong>{{ x.stock or 0 }}</strong></span>{% endif %}
+                    {% if x.variantes %}
+                    <div class="variantes-lista">
+                        {% for v in x.variantes %}<span class="mini-tag {{ 'agotada' if x.modo != por_encargo and not v.stock }}">{{ nombre_variante(v) }}{% if x.modo != por_encargo %}: {{ v.stock }}{% endif %}</span>{% endfor %}
+                    </div>
+                    {% endif %}
+                </td>
+                {% endif %}
+                <td>{% if x.activo is not defined or x.activo %}<span class="tag tag-full">Activo</span>{% else %}<span class="tag tag-lock">Inactivo</span>{% endif %}
+                    {% if es_producto and x.web and x.web != no_publicar %}<div class="sub"><i class="fa-solid fa-globe"></i> En el sitio web</div>{% endif %}</td>
+                {% if puede_editar or puede_eliminar %}
+                <td class="center actions">
+                    {% if es_producto and puede_editar %}
+                    <button type="button" class="mini-btn" data-open-dialog="dialogo-entrada" data-entrada="{{ x.id }}{{ '~' ~ x.variantes[0].id if x.variantes }}" title="Registrar mercancía que llegó">
+                        <i class="fa-solid fa-dolly"></i><span>Entrada</span>
+                    </button>
+                    {% endif %}
+                    {% if puede_editar %}
+                    <button type="button" class="mini-btn" data-open-dialog="dialogo-item" data-item='{{ x | tojson | forceescape }}'>
+                        <i class="fa-solid fa-pen"></i><span>Editar</span>
+                    </button>
+                    {% endif %}
+                    {% if puede_eliminar %}
+                    <button type="button" class="mini-btn danger" data-confirm="¿Eliminar {{ x.nombre }} del catálogo? Las cotizaciones hechas no cambian."
+                            data-action="{{ url_for('dashboard.catalogo_eliminar', tipo=tipo, item_id=x.id) }}">
+                        <i class="fa-solid fa-trash"></i><span>Eliminar</span>
+                    </button>
+                    {% endif %}
+                </td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <p class="empty" id="table-empty" {% if lista %}hidden{% endif %}>{% if lista %}No hay resultados para esa búsqueda.{% else %}Aún no hay {{ cfg.titulo | lower }}{% if filtro_categoria %} en esta categoría{% endif %}.{% endif %}</p>
+</div>
+
+<p class="note"><i class="fa-solid fa-circle-info"></i>
+    Los precios se guardan sin IVA. Los {{ cfg.titulo | lower }} activos aparecen en el editor de cotizaciones; si cambias un precio, las cotizaciones ya hechas conservan el anterior.</p>
+
+{% if puede_crear or puede_editar %}
+<dialog class="dialog dialog-wide" id="dialogo-item" {% if errores %}data-open-on-load{% endif %} aria-labelledby="dialogo-item-titulo">
+    <form method="post" action="{{ url_for('dashboard.catalogo_guardar', tipo=tipo) }}" novalidate id="form-item" {% if es_producto %}enctype="multipart/form-data"{% endif %}>
+        <input type="hidden" name="id" value="{{ formulario.id }}">
+        <header class="dialog-head">
+            <h2 id="dialogo-item-titulo"><i class="fa-solid {{ cfg.icono }}"></i>
+                <span data-titulo-item>{{ ('Editar ' if formulario.id else 'Nuevo ') ~ cfg.singular }}</span></h2>
+            <button type="button" class="icon-btn" data-close-dialog aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </header>
+        <div class="dialog-body form-grid">
+            {% for nombre, etiqueta, clase, opciones, obligatorio, ayuda in cfg.campos %}
+            {% set valor = formulario.get(nombre, '') %}
+            <label class="form-field {{ 'span-2' if clase == 'textarea' or nombre == 'nombre' }} {{ 'invalid' if errores[nombre] }}" {% if nombre == 'stock' %}data-solo-sin-variantes{% endif %}>
+                <span>{{ etiqueta }}{% if not obligatorio and clase != 'auto' %} <small class="hint">(opcional)</small>{% endif %}</span>
+                {% if clase == 'textarea' %}
+                <textarea name="{{ nombre }}" rows="3" maxlength="1000">{{ valor }}</textarea>
+                {% elif clase == 'select' %}
+                <select name="{{ nombre }}" {{ 'required' if obligatorio }}>
+                    {% for o in opciones %}<option {% if valor == o %}selected{% endif %}>{{ o }}</option>{% endfor %}
+                </select>
+                {% elif clase == 'proveedor' %}
+                <select name="{{ nombre }}">
+                    <option value="">Sin proveedor</option>
+                    {% for p in proveedores_lista %}<option value="{{ p.id }}" {% if valor == p.id %}selected{% endif %}>{{ p.nombre }}{{ ' (inactivo)' if p.activo is defined and not p.activo }}</option>{% endfor %}
+                </select>
+                {% elif clase == 'iva' %}
+                <select name="{{ nombre }}">
+                    {% for o in opciones %}<option value="{{ o }}" {% if (valor or '19') == o %}selected{% endif %}>{{ o }}%{{ ' (excluido / exento)' if o == '0' }}</option>{% endfor %}
+                </select>
+                {% elif clase == 'auto' %}
+                {# Solo se muestra: lo asigna el sistema al guardar #}
+                <input type="text" name="{{ nombre }}" value="{{ valor }}" class="mono" readonly disabled
+                       placeholder="{{ siguiente_codigo or 'Se asigna al guardar' }}">
+                {% elif clase in ('money', 'int') %}
+                <input type="text" name="{{ nombre }}" value="{{ valor }}" inputmode="{{ 'numeric' if clase == 'int' else 'decimal' }}"
+                       class="num" autocomplete="off" {{ 'required' if obligatorio }} {% if clase == 'money' %}placeholder="0"{% endif %}>
+                {% else %}
+                <input type="text" name="{{ nombre }}" value="{{ valor }}" maxlength="120"
+                       {{ 'required' if obligatorio }} {% if nombre == 'sku' %}class="mono"{% endif %}>
+                {% endif %}
+                {% if errores[nombre] %}<small>{{ errores[nombre] }}</small>{% elif ayuda %}<small class="hint">{{ ayuda }}</small>{% endif %}
+            </label>
+            {% endfor %}
+                        <label class="form-field">
+                <span>Estado</span>
+                <select name="activo">
+                    <option value="1">Activo</option>
+                    <option value="0" {% if formulario.get('activo') in ('0', False) %}selected{% endif %}>Inactivo (no sale en cotizaciones)</option>
+                </select>
+            </label>
+            {% if es_producto %}
+            <fieldset class="variantes span-2 {{ 'invalid' if errores.variantes }}">
+                <legend>Tallas y colores <small class="hint">(opcional)</small></legend>
+                <input type="hidden" name="variantes_json" id="variantes-json" value="{{ formulario.variantes_json or '' }}">
+                <div class="variantes-generar">
+                    <label class="form-field"><span>Tallas, separadas por coma</span><input type="text" id="var-tallas" placeholder="S, M, L, XL"></label>
+                    <label class="form-field"><span>Colores, separados por coma</span><input type="text" id="var-colores" placeholder="Blanco, Azul"></label>
+                    <button type="button" class="tool-btn" id="var-combinar"><i class="fa-solid fa-table-cells"></i> Combinar</button>
+                </div>
+                <div class="variantes-filas" id="var-filas"></div>
+                <button type="button" class="mini-btn" id="var-agregar"><i class="fa-solid fa-plus"></i><span>Agregar una fila</span></button>
+                {% if errores.variantes %}<small class="error-campo">{{ errores.variantes }}</small>{% endif %}
+            </fieldset>
+            <fieldset class="variantes span-2">
+                <legend>Fotos <small class="hint">(opcional, máximo {{ maximo_fotos }})</small></legend>
+                <div class="fotos-actuales" id="fotos-actuales" data-ruta="{{ url_for('web.foto', nombre='NOMBRE') }}"
+                     data-fotos='{{ (formulario.fotos or []) | tojson | forceescape }}'></div>
+                <input type="file" name="fotos_nuevas" accept="image/jpeg,image/png,image/webp" multiple aria-label="Agregar fotos">
+                {% if errores.fotos %}<small class="error-campo">{{ errores.fotos }}</small>{% else %}<small class="hint">JPG, PNG o WebP de hasta 5 MB. La primera es la portada en el sitio web.</small>{% endif %}
+            </fieldset>
+            {% endif %}
+        </div>
+        <footer class="card-foot">
+            <button type="button" class="tool-btn" data-close-dialog>Cancelar</button>
+            <button type="submit" class="tool-btn btn-save"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+        </footer>
+    </form>
+</dialog>
+{% endif %}
+
+{% if es_producto and puede_editar %}
+<!-- Entrada de mercancía: lo que llega del proveedor suma al stock -->
+<dialog class="dialog" id="dialogo-entrada" {% if errores_entrada %}data-open-on-load{% endif %} aria-labelledby="dialogo-entrada-titulo">
+    <form method="post" action="{{ url_for('dashboard.productos_entrada') }}" novalidate id="form-entrada">
+        <header class="dialog-head">
+            <h2 id="dialogo-entrada-titulo"><i class="fa-solid fa-dolly"></i> Registrar entrada de mercancía</h2>
+            <button type="button" class="icon-btn" data-close-dialog aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </header>
+        <div class="dialog-body form-grid">
+            <label class="form-field span-2 {{ 'invalid' if errores_entrada.producto_id }}">
+                <span>Producto que llegó</span>
+                <select name="producto_id" required>
+                    <option value="">Selecciona el producto</option>
+                    {% for x in todos_productos %}
+                    <option value="{{ x.id }}" data-proveedor="{{ x.proveedor_id or '' }}" data-costo="{{ x.costo or '' }}"
+                            {% if entrada.producto_id == x.id %}selected{% endif %}>{{ x.codigo }} · {{ x.nombre }} ({{ x.stock or 0 }} en existencia)</option>
+                    {% endfor %}
+                </select>
+                {% if errores_entrada.producto_id %}<small>{{ errores_entrada.producto_id }}</small>{% else %}<small class="hint">¿No está en la lista? Créalo primero con «Nuevo producto».</small>{% endif %}
+            </label>
+            <label class="form-field {{ 'invalid' if errores_entrada.cantidad }}">
+                <span>Cantidad recibida</span>
+                <input type="number" name="cantidad" min="1" step="1" value="{{ entrada.cantidad }}" required>
+                {% if errores_entrada.cantidad %}<small>{{ errores_entrada.cantidad }}</small>{% endif %}
+            </label>
+            <label class="form-field">
+                <span>Factura o remisión <small class="hint">(opcional)</small></span>
+                <input type="text" name="documento" maxlength="60" value="{{ entrada.documento }}" placeholder="FE-12345">
+            </label>
+            <label class="form-field {{ 'invalid' if errores_entrada.proveedor_id }}">
+                <span>Proveedor <small class="hint">(opcional)</small></span>
+                <select name="proveedor_id">
+                    <option value="">Sin proveedor</option>
+                    {% for p in proveedores_lista %}<option value="{{ p.id }}" {% if entrada.proveedor_id == p.id %}selected{% endif %}>{{ p.nombre }}</option>{% endfor %}
+                </select>
+                {% if errores_entrada.proveedor_id %}<small>{{ errores_entrada.proveedor_id }}</small>{% endif %}
+            </label>
+            <label class="form-field {{ 'invalid' if errores_entrada.costo }}">
+                <span>Costo unitario <small class="hint">(opcional)</small></span>
+                <input type="text" name="costo" inputmode="decimal" class="num" value="{{ entrada.costo }}" placeholder="0">
+                {% if errores_entrada.costo %}<small>{{ errores_entrada.costo }}</small>{% else %}<small class="hint">Si lo escribes, actualiza el costo del producto.</small>{% endif %}
+            </label>
+        </div>
+        <footer class="card-foot">
+            <button type="button" class="tool-btn" data-close-dialog>Cancelar</button>
+            <button type="submit" class="tool-btn btn-save"><i class="fa-solid fa-plus"></i> Sumar al inventario</button>
+        </footer>
+    </form>
+</dialog>
+{% endif %}
+
+<dialog class="dialog dialog-sm" id="confirmar" aria-labelledby="confirmar-texto">
+    <form method="post" id="confirmar-form">
+        <div class="dialog-body confirm-body">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <p id="confirmar-texto"></p>
+        </div>
+        <footer class="card-foot">
+            <button type="button" class="tool-btn" data-close-dialog>Cancelar</button>
+            <button type="submit" class="tool-btn btn-danger"><i class="fa-solid fa-trash"></i> Eliminar</button>
+        </footer>
+    </form>
+</dialog>
+
+{% endblock %}
+
+{% block status %}
+<span><i class="fa-solid {{ cfg.icono }}"></i> {{ total }} {{ cfg.titulo | lower }}{% if inactivos %} · {{ inactivos }} inactivos{% endif %}</span>
+<span class="status-right" id="row-count">{{ lista | length }}</span>
+{% endblock %}
+
+{% block extra_js %}{% if es_producto %}<script src="{{ url_for('static', filename='js/producto.js') }}" defer></script>{% endif %}{% endblock %}

@@ -1,0 +1,41 @@
+{# Indicadores del taller. Variable: t (indicadores.de_produccion) #}
+{% import 'dash/parciales/graficos.html' as g %}
+{% set ver = url_for('dashboard.produccion_view') if puede('produccion') else None %}
+
+<section class="kpis kpis-4">
+    {{ g.kpi('fa-scissors', t.abiertas, 'Órdenes en el taller', 'kpi-new', ver, ('%g' | format(t.unidades)) ~ ' unidades por terminar') }}
+    {{ g.kpi('fa-triangle-exclamation', t.atrasadas | length, 'Atrasadas', 'kpi-pending', ver, t.proximas | length ~ ' se entregan en 3 días o menos') }}
+    {{ g.kpi('fa-box', t.por_etapa.lista, 'Listas para entregar', 'kpi-progress', ver) }}
+    {{ g.kpi('fa-circle-check', '%g' | format(t.terminadas_mes), 'Unidades terminadas este mes', 'kpi-ok') }}
+</section>
+
+<section class="widgets">
+    {{ g.dona('Órdenes por etapa', t.dona, 'Abiertas') }}
+    <article class="widget widget-lista">
+        <h2><i class="fa-solid fa-calendar-day"></i> Próximas entregas</h2>
+        {% for p in t.entregas %}
+        <a class="fila-lista" href="{{ url_for('dashboard.produccion_detalle', op_id=p.id) }}">
+            <span><strong>{{ p.numero }}</strong> · {{ '%g' | format(p.cantidad) }} × {{ p.nombre }}</span>
+            <span class="{{ 'texto-mal' if p.atrasada else 'muted-text' }}">{{ p.etapa_nombre }} · {{ p.entrega or 'sin fecha' }}</span>
+        </a>
+        {% else %}
+        <p class="muted-text">No hay nada en producción.</p>
+        {% endfor %}
+    </article>
+    <article class="widget widget-lista">
+        <h2><i class="fa-solid fa-list-check"></i> Servicios vendidos por hacer</h2>
+        {% for x in t.servicios %}
+        <a class="fila-lista" href="{{ url_for('dashboard.orden_detalle', orden_id=x.orden.id) if puede('ventas') else '#' }}">
+            <span><strong>{{ x.servicio.nombre }}</strong> · {{ '%g' | format(x.servicio.cantidad) }} {{ x.servicio.unidad | lower }}</span>
+            <span class="muted-text">{{ x.orden.cliente.nombre }} · {{ x.orden.numero }}</span>
+        </a>
+        {% else %}
+        <p class="muted-text">No hay servicios pendientes.</p>
+        {% endfor %}
+        {% if t.servicios_total > t.servicios | length %}<p class="muted-text">y {{ t.servicios_total - t.servicios | length }} más…</p>{% endif %}
+    </article>
+</section>
+
+<div class="toolbar">
+    {% if puede('produccion') %}<a class="tool-btn btn-save" href="{{ ver }}"><i class="fa-solid fa-scissors"></i> Abrir el tablero del taller</a>{% endif %}
+</div>

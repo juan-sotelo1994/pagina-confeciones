@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Panel{% endblock %} | {{ empresa.nombre }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dash.css') }}">
+    <script>
+        // El tema se aplica antes de dibujar la página para que no parpadee
+        try { if (localStorage.getItem('panel-tema') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) { }
+    </script>
+</head>
+
+{% macro enlace(clave) -%}
+{%- if clave == 'inicio' -%}{{ url_for('dashboard.dash_view') }}{%- else -%}{{ url_for('dashboard.seccion', nombre=clave) }}{%- endif -%}
+{%- endmacro %}
+
+<body>
+    <div class="panel" id="panel">
+
+        <!-- Menú lateral -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-head">
+                <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="26" height="26">
+                <span class="label">{{ empresa.nombre }}</span>
+            </div>
+
+            <nav class="sidebar-nav" aria-label="Panel">
+                <details class="group group-fav" open data-favoritos="{{ url_for('dashboard.favoritos_alternar') }}" data-activo="{{ activo or '' }}">
+                    <summary>
+                        <i class="fa-solid fa-star icon-fav"></i>
+                        <span class="label">Favoritos</span>
+                        <i class="fa-solid fa-chevron-right chevron"></i>
+                    </summary>
+                    <div id="lista-favoritos">
+                        {% for clave, texto, icono in favoritos %}
+                        <div class="item-fila">
+                            <a href="{{ enlace(clave) }}" class="item {% if activo == clave %}active{% endif %}" title="{{ texto }}">
+                                <i class="fa-solid {{ icono }} item-icon"></i>
+                                <span class="label">{{ texto }}</span>
+                            </a>
+                            <button type="button" class="fav-btn es-favorito" data-fav="{{ clave }}" title="Quitar de favoritos" aria-label="Quitar {{ texto }} de favoritos">
+                                <i class="fa-solid fa-star"></i>
+                            </button>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <p class="fav-vacio label" {% if favoritos %}hidden{% endif %}>Toca la <i class="fa-regular fa-star"></i> de cualquier opción del menú para tenerla aquí.</p>
+                </details>
+
+                {% for g in menu %}
+                {% set abierto = activo in g['items'] | map('first') | list %}
+                <details class="group" {% if abierto %}open{% endif %}>
+                    <summary title="{{ g.grupo }}">
+                        <i class="fa-solid {{ g.icono }}"></i>
+                        <span class="label">{{ g.grupo }}</span>
+                        {% if g.grupo == 'Facturación' and alertas %}<span class="badge">{{ alertas }}</span>{% endif %}
+                        {% if g.grupo == 'Soporte' %}<span class="badge" data-tickets-badge {% if not alertas_tickets %}hidden{% endif %}>{{ alertas_tickets }}</span>{% endif %}
+                        <i class="fa-solid fa-chevron-right chevron"></i>
+                    </summary>
+                    {% for clave, texto, icono in g['items'] %}
+                    {% set es_fav = clave in claves_favoritas %}
+                    <div class="item-fila">
+                        <a href="{{ enlace(clave) }}" class="item {% if activo == clave %}active{% endif %}" title="{{ texto }}">
+                            <i class="fa-solid {{ icono }} item-icon"></i>
+                            <span class="label">{{ texto }}</span>
+                        </a>
+                        <button type="button" class="fav-btn {{ 'es-favorito' if es_fav }}" data-fav="{{ clave }}" data-texto="{{ texto }}"
+                                title="{{ 'Quitar de favoritos' if es_fav else 'Agregar a favoritos' }}" aria-pressed="{{ 'true' if es_fav else 'false' }}"
+                                aria-label="{{ texto }}: favorito">
+                            <i class="fa-{{ 'solid' if es_fav else 'regular' }} fa-star"></i>
+                        </button>
+                    </div>
+                    {% endfor %}
+                </details>
+                {% endfor %}
+            </nav>
+
+            <div class="sidebar-foot">
+                <span class="foot-brand label">{{ empresa.nombre | upper }}</span>
+                <span class="foot-version label">v0.1.0</span>
+            </div>
+        </aside>
+
+        <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+        <!-- Columna principal -->
+        <div class="main">
+            <header class="topbar">
+                <button class="icon-btn" id="sidebar-toggle" aria-label="Mostrar u ocultar menú">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+                <button class="icon-btn" id="search-focus" aria-label="Buscar">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+                <h1 class="topbar-title">{% block page_title %}{% endblock %}</h1>
+
+                <div class="topbar-right">
+                    <button type="button" class="icon-btn tema-btn" id="tema-btn" title="Cambiar a modo oscuro" aria-label="Cambiar entre modo claro y oscuro">
+                        <i class="fa-solid fa-moon"></i>
+                        <i class="fa-solid fa-sun"></i>
+                    </button>
+                    <a href="{{ url_for('web.inicio') }}" class="icon-btn" title="Ver sitio público" target="_blank">
+                        <i class="fa-solid fa-globe"></i>
+                    </a>
+                    {% if puede('tickets') %}
+                    <!-- Revisa cada minuto si llegaron tickets nuevos (aviso en la esquina) -->
+                    <span id="tickets-bell" hidden data-resumen="{{ url_for('dashboard.tickets_resumen') }}"
+                          data-ver="{{ url_for('dashboard.tickets', estado='nuevos') }}"></span>
+                    {% endif %}
+
+                    <!-- Notificaciones: facturas, tickets, cotizaciones, taller, inventario… -->
+                    <div class="notif-menu" id="notif" data-url="{{ url_for('dashboard.notificaciones_json') }}"
+                         {% if aviso_inicio %}data-aviso-inicio data-nombre="{{ nombre_corto.split()[0] if nombre_corto else '' }}"{% endif %}>
+                        <button type="button" class="icon-btn" id="notif-btn" title="Notificaciones" aria-label="Notificaciones"
+                                aria-expanded="false" aria-controls="notif-panel">
+                            <i class="fa-regular fa-bell"></i>
+                            <span class="badge badge-top" id="notif-badge" hidden></span>
+                        </button>
+                        <div class="notif-panel" id="notif-panel" hidden>
+                            <header class="notif-head">
+                                <strong>Notificaciones</strong>
+                                <span class="muted-text" id="notif-resumen"></span>
+                            </header>
+                            <div class="notif-lista" id="notif-lista">
+                                <p class="notif-vacio"><i class="fa-solid fa-spinner fa-spin"></i> Cargando…</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="user-menu">
+                        <button class="user-btn" id="user-btn" aria-expanded="false" aria-controls="user-dropdown">
+                            <i class="fa-solid fa-circle-user"></i>
+                            <span class="user-name" title="{{ nombre_usuario }} · {{ rol_nombre }}">{{ nombre_corto }}</span>
+                            <i class="fa-solid fa-caret-down"></i>
+                        </button>
+                        <div class="user-dropdown" id="user-dropdown" hidden>
+                            <div class="user-email">
+                                <strong>{{ nombre_usuario }}</strong>
+                                <span>{{ rol_nombre }}</span>
+                                <span>{{ usuario }}</span>
+                            </div>
+                            {% if puede('roles') %}
+                            <a href="{{ url_for('dashboard.roles') }}"><i class="fa-solid fa-user-lock"></i> Roles y permisos</a>
+                            {% endif %}
+                            <a href="{{ url_for('autenticar.logout') }}"><i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión</a>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="content">
+                {% with mensajes = get_flashed_messages(with_categories=true) %}
+                {% for tipo, texto in mensajes %}
+                <div class="flash flash-{{ tipo }}" role="status" data-flash="{{ tipo }}">
+                    <i class="fa-solid {% if tipo == 'ok' %}fa-circle-check{% else %}fa-circle-exclamation{% endif %}"></i>
+                    {{ texto }}
+                </div>
+                {% endfor %}
+                {% endwith %}
+                {% block content %}{% endblock %}
+            </main>
+
+            <footer class="statusbar">
+                {% block status %}
+                {% if puede('facturas') %}
+                <span><span class="status-count {% if alertas %}warn{% endif %}">{{ alertas }}</span> Facturas vencidas</span>
+                {% else %}
+                <span><i class="fa-solid fa-user-lock"></i> {{ rol_nombre }}</span>
+                {% endif %}
+                {% endblock %}
+            </footer>
+        </div>
+    </div>
+
+    <!-- Avisos emergentes (tickets nuevos) -->
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+
+    <!-- Alertas y confirmaciones con SweetAlert2 (si no carga, se usan las del navegador) -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="{{ url_for('static', filename='js/alertas.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/dash.js') }}" defer></script>
+    {% block extra_js %}{% endblock %}
+</body>
+
+</html>

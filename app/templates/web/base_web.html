@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ empresa.nombre }} | {{ empresa.lema }}{% endblock %}</title>
+    <meta name="description" content="{% block description %}Prendas listas para llevar y confección por encargo: uniformes, dotaciones y ropa a la medida.{% endblock %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/web.css') }}">
+    {% import 'web/_tema.html' as tema %}
+    {{ tema.script_inicial() }}
+</head>
+
+{% set inicio = url_for('web.inicio') %}
+{% macro marca() %}
+<a href="{{ inicio }}" class="brand">
+    <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" class="brand-logo" width="40" height="40">
+    <span class="brand-text">
+        <span class="brand-name">{{ empresa.nombre }}</span>
+        <span class="brand-tagline">{{ empresa.lema }}</span>
+    </span>
+</a>
+{% endmacro %}
+
+<body>
+    <header class="site-header" id="site-header">
+        <div class="container header-inner">
+            {{ marca() }}
+            <nav class="main-nav" id="main-nav" aria-label="Principal">
+                <a href="{{ url_for('web.catalogo') }}">Catálogo</a>
+                <a href="{{ inicio }}#encargo">Por encargo</a>
+                <a href="{{ inicio }}#proceso">Cómo trabajamos</a>
+                <a href="{{ inicio }}#contacto">Contacto</a>
+                <a href="{{ url_for('autenticar.login') }}" class="nav-login">Iniciar sesión</a>
+            </nav>
+            <div class="header-actions">
+                {% if empresa.whatsapp %}<a href="{{ whatsapp('Hola, quiero hacer un pedido.') }}" class="btn btn-primary btn-sm" target="_blank" rel="noopener">Pedir por WhatsApp</a>{% endif %}
+                {{ tema.boton() }}
+                <button class="nav-toggle" id="nav-toggle" aria-label="Abrir menú" aria-expanded="false" aria-controls="main-nav">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main>{% block content %}{% endblock %}</main>
+
+    <footer class="site-footer">
+        <div class="container footer-grid">
+            <div>{{ marca() }}</div>
+            <nav aria-label="Pie de página">
+                <a href="{{ url_for('web.catalogo') }}">Catálogo</a>
+                <a href="{{ inicio }}#encargo">Por encargo</a>
+                <a href="{{ inicio }}#contacto">Contacto</a>
+                <a href="{{ url_for('autenticar.login') }}">Panel del taller</a>
+            </nav>
+        </div>
+        <p class="container footer-bottom">© <span id="year"></span> {{ empresa.nombre }}</p>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/tema.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/web.js') }}" defer></script>
+    {% block extra_js %}{% endblock %}
+</body>
+
+</html>

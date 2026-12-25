@@ -1,0 +1,35 @@
+{# Indicadores de soporte. Variable: s (indicadores.de_soporte) #}
+{% import 'dash/parciales/graficos.html' as g %}
+{% set ver_tickets = puede('tickets') %}
+
+<section class="kpis">
+    {{ g.kpi('fa-bell', s.nuevos, 'Tickets nuevos', 'kpi-new', url_for('dashboard.tickets', estado='nuevos') if ver_tickets else None, 'sin atender') }}
+    {{ g.kpi('fa-hourglass-half', s.pendientes, 'Tickets pendientes', 'kpi-pending', url_for('dashboard.tickets', estado='pendientes') if ver_tickets else None,
+             s.en_curso ~ ' más en curso') }}
+    {{ g.kpi('fa-circle-check', s.cerrados if s.cerrados is not none else '—', 'Tickets cerrados', 'kpi-ok', None, 'resueltos en los últimos 30 días') }}
+</section>
+
+{% if s.origen == 'sin_configurar' %}
+<p class="note"><i class="fa-solid fa-circle-info"></i> Aún no hay conexión con GLPI. Se configura en el archivo .env.</p>
+{% elif s.error %}
+<div class="flash flash-error"><i class="fa-solid fa-triangle-exclamation"></i> {{ s.error }}</div>
+{% endif %}
+
+<section class="widgets">
+    {{ g.dona('Tickets abiertos', s.tickets_dona, 'Abiertos') }}
+    <article class="widget widget-lista">
+        <h2><i class="fa-solid fa-fire"></i> Prioridad alta</h2>
+        {% for t in s.urgentes %}
+        <a class="fila-lista" href="{{ url_for('dashboard.tickets') if ver_tickets else '#' }}">
+            <span><strong>#{{ t.id }}</strong> {{ t.titulo }}</span>
+            <span class="muted-text">{{ t.solicitante }}{% if t.tecnico %} · {{ t.tecnico }}{% else %} · sin asignar{% endif %}</span>
+        </a>
+        {% else %}
+        <p class="muted-text">No hay tickets de prioridad alta abiertos.</p>
+        {% endfor %}
+    </article>
+</section>
+
+<div class="toolbar">
+    {% if puede('tickets', 'crear') %}<a class="tool-btn btn-save" href="{{ url_for('dashboard.tickets') }}"><i class="fa-solid fa-ticket"></i> Ver y crear tickets</a>{% endif %}
+</div>

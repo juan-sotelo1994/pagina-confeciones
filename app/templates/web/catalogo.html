@@ -1,0 +1,23 @@
+{% extends 'web/base_web.html' %}
+{% import 'web/_prenda.html' as prenda %}
+
+{% block title %}Catálogo | {{ empresa.nombre }}{% endblock %}
+
+{% block content %}
+<section class="section pagina">
+    <div class="container">
+        <h1>Catálogo</h1>
+        {% if categorias | length > 1 %}
+        <nav class="filtros" aria-label="Categorías">
+            <a href="{{ url_for('web.catalogo') }}" {% if not filtro %}aria-current="page"{% endif %}>Todo</a>
+            {% for c in categorias %}<a href="{{ url_for('web.catalogo', categoria=c) }}" {% if filtro == c %}aria-current="page"{% endif %}>{{ c }}</a>{% endfor %}
+        </nav>
+        {% endif %}
+        {% if productos %}
+        <div class="prendas">{% for p in productos %}{{ prenda.tarjeta(p) }}{% endfor %}</div>
+        {% else %}
+        <p class="vacio">Estamos preparando el catálogo. Mientras tanto, puedes <a class="enlace" href="{{ url_for('web.inicio') }}#encargo">encargar una prenda</a>.</p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

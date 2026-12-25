@@ -1,0 +1,98 @@
+{% extends 'web/base_web.html' %}
+{% import 'web/_prenda.html' as prenda %}
+
+{% block content %}
+<section class="hero">
+    <div class="container hero-grid">
+        <div>
+            <h1>Ropa lista para llevar. O hecha a tu medida.</h1>
+            <p class="hero-lead">Elige una prenda del catálogo, o cuéntanos qué necesitas y la confeccionamos: una sola pieza, los uniformes de tu colegio o la dotación de tu empresa.</p>
+            <div class="hero-actions">
+                <a href="{{ url_for('web.catalogo') }}" class="btn btn-primary">Ver catálogo</a>
+                <a href="#encargo" class="btn btn-outline">Encargar una prenda</a>
+            </div>
+        </div>
+
+        <!-- Plano de una camisa, como en la ficha técnica del taller -->
+        <figure class="plano" aria-hidden="true">
+            <svg viewBox="0 0 520 470">
+                <path class="tela" d="M196 62 92 104 34 238l66 30 34-62v212h252V206l34 62 66-30-58-134-104-42c-8 26-34 42-64 42s-56-16-64-42z"/>
+                <path class="costura" d="M134 206c-2-34 8-70 26-104M386 206c2-34-8-70-26-104M46 226l66 30M474 226l-66 30M142 404h236"/>
+                <path class="linea" d="M196 62c8 26 34 42 64 42s56-16 64-42l-22-14c-8 14-24 22-42 22s-34-8-42-22zM248 104v314M272 104v314M196 62l30 66 34-24 34 24 30-66"/>
+                <path class="linea" d="M300 184h56v52l-28 14-28-14zM300 198h56"/>
+                <g class="botones"><circle cx="260" cy="150" r="5"/><circle cx="260" cy="206" r="5"/><circle cx="260" cy="262" r="5"/><circle cx="260" cy="318" r="5"/><circle cx="260" cy="374" r="5"/></g>
+                <path class="cota" d="M134 444h252M134 436v16M386 436v16"/>
+            </svg>
+        </figure>
+    </div>
+    <!-- Metro de costura -->
+    <svg class="metro" aria-hidden="true" width="100%" height="46">
+        <defs>
+            <pattern id="metro-marcas" width="100" height="46" patternUnits="userSpaceOnUse">
+                <path d="M.75 0v24M10 0v10M20 0v10M30 0v10M40 0v10M50 0v17M60 0v10M70 0v10M80 0v10M90 0v10"/>
+            </pattern>
+        </defs>
+        <rect width="100%" height="46" fill="url(#metro-marcas)"/>
+        {% for n in range(1, 30) %}<text x="{{ n * 100 + 7 }}" y="36">{{ n }}</text>{% endfor %}
+    </svg>
+</section>
+
+{% if destacados %}
+<section class="section">
+    <div class="container">
+        <div class="section-head">
+            <h2>Del catálogo</h2>
+            <a class="enlace" href="{{ url_for('web.catalogo') }}">Ver {{ 'las ' ~ total ~ ' prendas' if total > 4 else 'todo el catálogo' }}</a>
+        </div>
+        <div class="prendas">{% for p in destacados %}{{ prenda.tarjeta(p) }}{% endfor %}</div>
+    </div>
+</section>
+{% endif %}
+
+<section class="section section-alt" id="encargo">
+    <div class="container encargo">
+        <div>
+            <h2>Por encargo</h2>
+            <p>Si no está en el catálogo, la hacemos. Para cotizar solo necesitamos saber cuatro cosas.</p>
+            {% if empresa.whatsapp %}
+            <a class="btn btn-primary" target="_blank" rel="noopener"
+               href="{{ whatsapp('Hola, quiero cotizar un encargo.\nPrenda:\nCantidad:\nTallas:\nPara cuándo:') }}">Cotizar por WhatsApp</a>
+            {% endif %}
+        </div>
+        <dl class="ficha">
+            <dt>Prenda</dt><dd>Qué es y para qué se va a usar. Una foto de referencia ayuda.</dd>
+            <dt>Cantidad</dt><dd>Desde una pieza a la medida hasta la dotación completa.</dd>
+            <dt>Tallas</dt><dd>La lista por talla, o las medidas de cada persona.</dd>
+            <dt>Fecha</dt><dd>Para cuándo la necesitas, y así te decimos si alcanzamos.</dd>
+        </dl>
+    </div>
+</section>
+
+<section class="section" id="proceso">
+    <div class="container">
+        <h2>Así se hace tu pedido</h2>
+        <ol class="proceso">
+            <li><h3>Corte</h3><p>Con la cotización aprobada, trazamos los moldes y cortamos la tela.</p></li>
+            <li><h3>Confección</h3><p>Unimos las piezas y armamos la prenda.</p></li>
+            <li><h3>Acabados</h3><p>Botones, remates, planchado y revisión de cada costura.</p></li>
+            <li><h3>Entrega</h3><p>Te avisamos cuando tu pedido está listo.</p></li>
+        </ol>
+    </div>
+</section>
+
+<section class="section section-alt" id="contacto">
+    <div class="container contacto">
+        <h2>Hablemos de tu pedido</h2>
+        {% if empresa.whatsapp or empresa.telefono or empresa.correo or empresa.direccion %}
+        <ul>
+            {% if empresa.whatsapp %}<li><span>WhatsApp</span><a href="{{ whatsapp('Hola, quiero hacer un pedido.') }}" target="_blank" rel="noopener">Escribir al taller</a></li>{% endif %}
+            {% if empresa.telefono %}<li><span>Teléfono</span><a href="tel:{{ empresa.telefono | replace(' ', '') }}">{{ empresa.telefono }}</a></li>{% endif %}
+            {% if empresa.correo %}<li><span>Correo</span><a href="mailto:{{ empresa.correo }}">{{ empresa.correo }}</a></li>{% endif %}
+            {% if empresa.direccion %}<li><span>Taller</span>{{ empresa.direccion }}</li>{% endif %}
+        </ul>
+        {% else %}
+        <p>Muy pronto publicaremos aquí nuestros datos de contacto.</p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
